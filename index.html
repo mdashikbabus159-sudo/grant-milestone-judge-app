@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GrantMilestoneJudge — AI-judged milestone escrow</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{--bg:#0b1020;--card:#151b33;--ink:#eef1ff;--mut:#a7b0d8;--acc:#7c5cff;--ok:#2ecc71;--bad:#ff6b6b;--line:#2a3358}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;gap:16px;align-items:center}header img{width:64px;height:64px;border-radius:14px}
+h1{margin:0;font-size:30px}.sub{color:var(--mut);margin-top:6px;line-height:1.5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h2{margin:0 0 12px;font-size:18px}label{display:block;color:var(--mut);font-size:13px;margin:12px 0 5px}
+input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0e1430;color:var(--ink)}
+button{background:var(--acc);color:#fff;border:0;padding:11px 16px;border-radius:10px;cursor:pointer;font-weight:600;margin:8px 8px 0 0}
+button:disabled{opacity:.4;cursor:not-allowed}button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;background:#232b52;font-size:13px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.step{padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--mut);font-size:13px}.step.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#log{background:#0a0f24;border:1px solid var(--line);border-radius:12px;padding:12px;min-height:150px;font-family:ui-monospace,monospace;font-size:13px;white-space:pre-wrap}
+a{color:#9db4ff}.ok{color:var(--ok)}.bad{color:var(--bad)}small{color:var(--mut);line-height:1.5}
+</style></head><body><div class="wrap">
+<header><img src="logo.png" alt="GrantMilestoneJudge logo"><div>
+<h1>GrantMilestoneJudge</h1>
+<div class="sub">AI-judged milestone escrow on GenLayer: lock GEN against plain-language criteria, validators fetch evidence and release or refund by consensus.</div>
+<div class="sub" id="rpc">Studionet RPC: checking…</div>
+</div></header>
+
+<div class="grid">
+<section class="card"><h2>Interactive lifecycle demo</h2>
+<div class="steps" id="steps"></div>
+<div>State: <span class="badge" id="state">EMPTY</span> &nbsp; Escrow: <b id="escrow">0 GEN</b></div>
+<label>Milestone title</label><input id="title" value="Ship the public demo">
+<label>Acceptance criteria (frozen at funding)</label><textarea id="criteria" rows="3">A public demo URL loads, shows the full grant lifecycle, and links the deployed GenLayer contract.</textarea>
+<label>Amount (GEN)</label><input id="amount" type="number" value="10" min="1">
+<label>Evidence URL (grantee)</label><input id="evidence" value="https://mdashikbabus159-sudo.github.io/grant-milestone-judge-app/">
+<label>Evidence quality</label><select id="quality"><option value="good">Meets criteria</option><option value="weak">Weak / incomplete</option></select>
+<div>
+<button id="fund">1. Fund escrow</button>
+<button id="submit" disabled>2. Submit evidence</button>
+<button id="jury" disabled>3. Run AI jury</button>
+<button id="appeal" disabled>4. Appeal with new evidence</button>
+<button class="ghost" id="reset">Reset</button>
+</div>
+<small>This simulator mirrors the on-chain state machine. On-chain: payable <code>create_grant</code> → grantee-only evidence submission → anyone calls <code>evaluate()</code> → validators fetch evidence + LLM jury under verdict-only consensus → APPROVED releases, first REJECTED allows one appeal, appeal REJECTED / expiry refunds the funder.</small>
+</section>
+
+<section class="card"><h2>Contract log</h2><div id="log"></div>
+<h2 style="margin-top:18px">Verify on-chain</h2>
+<p><small>Contract (Studionet, chain 61999):<br>
+<a href="https://explorer-studio.genlayer.com/address/0x75Aed95527adc42bC6A5ff857FB273b6C040b67D">0x75Aed95527adc42bC6A5ff857FB273b6C040b67D</a><br><br>
+Live-tested grant #1 jury approval (APPROVED_RELEASED):<br>
+<a href="https://explorer-studio.genlayer.com/tx/0xe6d5b70f1d0846ed7e3b64cf34d43e4a639c5a143a0aef30df82c2c1c1c8fa2c">evaluate transaction</a><br><br>
+Contract source, tests &amp; deploy scripts:<br>
+<a href="https://github.com/mdashikbabus159-sudo/genlayer-grant-milestone-judge">github.com/mdashikbabus159-sudo/genlayer-grant-milestone-judge</a><br><br>
+This app repo:<br>
+<a href="https://github.com/mdashikbabus159-sudo/grant-milestone-judge-app">github.com/mdashikbabus159-sudo/grant-milestone-judge-app</a>
+</small></p></section>
+</div>
+
+<section class="card" style="margin-top:16px"><h2>How it works</h2>
+<p><small>1. A funder locks GEN in escrow against frozen plain-language criteria, a named grantee and a deadline.
+2. Only the grantee submits public evidence before the deadline.
+3. Anyone triggers <code>evaluate()</code>; GenLayer validators independently fetch the evidence page and run an LLM jury against the frozen criteria, agreeing on the verdict through a custom validator (rationale stored on-chain, evidence treated as untrusted data — prompt-injection guard).
+4. APPROVED releases escrow to the grantee. A first REJECTED keeps funds locked with one appeal on new evidence; appeal REJECTED or expiry without submission refunds the funder. Escrow moves exactly once.</small></p>
+</section>
+</div>
+<script>
+const $=id=>document.getElementById(id);let stage=0,appealed=false;
+const names=["Fund","Evidence","Jury","Settle/Appeal"];
+function render(){$("steps").innerHTML=names.map((n,i)=>`<span class="step ${i<stage?'on':''}">${n}</span>`).join("");}
+function log(m){$("log").textContent+=m+"\n";}
+function setState(s,esc){$("state").textContent=s;if(esc!==undefined)$("escrow").textContent=esc+" GEN";render();}
+$("fund").onclick=()=>{stage=1;setState("FUNDED",$("amount").value);log(`create_grant("${$("title").value}") — ${$("amount").value} GEN locked, criteria frozen.`);$("fund").disabled=true;$("submit").disabled=false;};
+$("submit").onclick=()=>{stage=2;setState("EVIDENCE_SUBMITTED");log("Grantee submitted evidence: "+$("evidence").value);$("submit").disabled=true;$("jury").disabled=false;};
+$("jury").onclick=()=>{
+ const good=$("quality").value==="good"||appealed;stage=3;
+ log("evaluate(): validators fetch evidence, LLM jury vs frozen criteria…");
+ if(good){setState("APPROVED_RELEASED",0);log("Verdict: APPROVED — escrow released to grantee. ✔");$("jury").disabled=true;$("appeal").disabled=true;}
+ else if(!appealed){setState("REJECTED (appeal open)");log("Verdict: REJECTED — funds stay locked, one appeal allowed.");$("jury").disabled=true;$("appeal").disabled=false;}
+ else{setState("REJECTED_FINAL_REFUNDED",0);log("Appeal verdict: REJECTED — escrow refunded to funder.");$("jury").disabled=true;}
+ render();};
+$("appeal").onclick=()=>{appealed=true;log("Grantee appealed with new evidence.");$("appeal").disabled=true;$("jury").disabled=false;$("quality").value="good";};
+$("reset").onclick=()=>location.reload();
+render();log("Ready. Fund a milestone escrow to begin.");
+fetch("https://studio.genlayer.com/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"eth_blockNumber",params:[]})})
+.then(r=>r.json()).then(j=>{$("rpc").textContent="Studionet RPC: live · block "+parseInt(j.result,16);})
+.catch(()=>{$("rpc").textContent="Studionet RPC: unavailable from browser (contract links below still verify on-chain state).";});
+</script></body></html>
